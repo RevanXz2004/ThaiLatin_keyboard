@@ -22,7 +22,8 @@ class ThaiIme : InputMethodService() {
     keys = KeyboardView(this, cfg, ::key) { k ->
       if (k == "😊") startResize() else showChips(Diacritics.variants(Layout.latin[k]!!).map { v -> v to { type(v) } }) }
     root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    showMain(); return root
+    val ov = PreviewOverlay(this, cfg); keys.overlay = ov
+    showMain(); return FrameLayout(this).apply { addView(root); addView(ov, FrameLayout.LayoutParams(-1, -1)) }
   }
   private fun fit(v: View) {
     val w = sw * cfg.widthPct / 100

@@ -9,7 +9,7 @@ import id.thailatin.updater.UpdateManager
 class SettingsActivity : Activity() {
   override fun onCreate(b: Bundle?) {
     super.onCreate(b)
-    val cfg = Settings(this); val db = PredictionDb(this)
+    val cfg = Settings(this)
     val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 100, 40, 40) }
     fun button(t: String, f: () -> Unit) = box.addView(Button(this).apply { text = t; setOnClickListener { f() } })
     button("1. Aktifkan keyboard") { startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)) }
@@ -23,12 +23,8 @@ class SettingsActivity : Activity() {
     box.addView(Switch(this).apply { text = "Romanisasi santai (sawasdee)"; isChecked = cfg.on("casual", false); setOnCheckedChangeListener { _, v -> cfg.p.edit().putBoolean("casual", v).apply() } })
     button("Ukuran key preview (ganti)") { cfg.previewSp = if (cfg.previewSp >= 44) 28 else cfg.previewSp + 8 }
     button("Durasi key preview (ganti)") { cfg.previewMs = if (cfg.previewMs >= 300) 0 else cfg.previewMs + 100 }
-    button("Hapus kata yang dipelajari") { db.clear("user_words"); toast() }
-    button("Hapus riwayat (urutan & frasa)") { db.clear("word_sequences", "learned_phrases"); toast() }
-    button("Reset semua pembelajaran") { db.clear("user_words", "word_sequences", "learned_phrases"); toast() }
     box.addView(test)
     setContentView(ScrollView(this).apply { addView(box) })
     UpdateManager.check(this)
   }
-  private fun toast() = Toast.makeText(this, "Selesai", Toast.LENGTH_SHORT).show()
 }
