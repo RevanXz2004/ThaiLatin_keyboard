@@ -6,7 +6,7 @@ object Layout {
   val shift = listOf(r("+ ๑ ๒ ๓ ๔ ู ฿ ๕ ๖ ๗ ๘ ๙"), r("๐ \" ฎ ฑ ธ ํ ๊ ณ ฯ ญ ฐ ,"),
     r("ฤ ฆ ฏ โ ฌ ็ ๋ ษ ศ ซ . ฅ"), r("⇧ ( ) ฉ ฮ ฺ ์ ? ฒ ฬ ฦ ⌫"))
   val symbols = listOf(r("1 2 3 4 5 6 7 8 9 0"), r("@ # ฿ _ & - + ( ) /"), r("* \" ' : ; ! ? % = ⌫"))
-  val bottom = r("?123 , 🌐 ␣ . ⏎")
+  val bottom = r("?123 😊 , 🌐 ␣ . ⏎")
   private val labels = "กk ขkh ฃkh คkh ฅkh ฆkh งng จch ฉch ชch ซs ฌch ญy ฎd ฏt ฐth ฑth ฒth ณn ดd ตt ถth ทth ธth นn บb ปp ผph ฝf พph ฟf ภph มm ยy รr ลl วw ศs ษs สs หh ฬl อo ฮh ะa ัa าa ำam ิi ีi ึue ืue ุu ูu เe แae โo ใai ไai"
   val latin = labels.split(" ").associate { it.take(1) to it.drop(1) }
 }

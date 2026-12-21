@@ -2,6 +2,7 @@ package id.thailatin
 import android.content.Context
 import android.graphics.*
 import android.view.*
+import android.widget.*
 
 class KeyboardView(c: Context, val cfg: Settings, val onKey: (String) -> Unit, val onLong: (String) -> Unit) : View(c) {
   var rows = Layout.normal + listOf(Layout.bottom)
@@ -11,9 +12,29 @@ class KeyboardView(c: Context, val cfg: Settings, val onKey: (String) -> Unit, v
   private val keys = mutableListOf<Pair<RectF, String>>()
   private var down: String? = null
   private var long = false
+  private val fn = setOf("⇧", "⌫", "?123", "⏎", "␣", "🌐", "😊")
+  private var pop: PopupWindow? = null
+  private var tv: TextView? = null
+  private fun label(k: String) = if (k.length == 1 && (k[0] == 'ั' || k[0] in 'ิ'..'ฺ' || k[0] in '็'..'๎')) "◌$k" else k
+  private fun preview(k: String?) {
+    removeCallbacks(hidePv)
+    val r = keys.firstOrNull { it.second == k }?.first
+    if (!cfg.on("pv") || k == null || r == null || k in fn) { pop?.dismiss(); return }
+    val t = tv ?: TextView(context).also {
+      it.gravity = Gravity.CENTER; it.setTextColor(Color.BLACK); it.elevation = 8 * d
+      it.background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = 14 * d }; tv = it }
+    t.text = label(k); t.textSize = cfg.previewSp.toFloat()
+    val w = (r.width() * 1.3f).toInt(); val h = (r.height() * 1.5f).toInt()
+    val loc = IntArray(2); getLocationOnScreen(loc)
+    val x = loc[0] + r.centerX().toInt() - w / 2; val y = loc[1] + r.top.toInt() - h - (4 * d).toInt()
+    val p = pop ?: PopupWindow(t, w, h).also { it.isClippingEnabled = false; it.isTouchable = false; pop = it }
+    if (p.isShowing) p.update(x, y, w, h) else { p.width = w; p.height = h; p.showAtLocation(this, Gravity.NO_GRAVITY, x, y)
+      if (cfg.on("pvanim")) { t.alpha = 0f; t.scaleX = .8f; t.scaleY = .8f; t.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(60).start() } else t.alpha = 1f }
+  }
+  private val hidePv = Runnable { pop?.dismiss() }
   private val longPress = Runnable {
     val k = down ?: return@Runnable
-    if (k == "⌫") { repeat.run() } else if (Layout.latin[k] != null) { long = true; onLong(k) }
+    if (k == "⌫") { repeat.run() } else if (k == "😊") { long = true; onLong(k) } else if (Layout.latin[k] != null) { long = true; pop?.dismiss(); onLong(k) }
   }
   private val repeat: Runnable = Runnable { long = true; onKey("⌫"); postDelayed(repeatAgain, 60) }
   private val repeatAgain = Runnable { if (down == "⌫") repeat.run() }
@@ -40,10 +61,13 @@ class KeyboardView(c: Context, val cfg: Settings, val onKey: (String) -> Unit, v
   }
   override fun onTouchEvent(e: MotionEvent): Boolean {
     when (e.actionMasked) {
-      MotionEvent.ACTION_DOWN -> { down = keys.firstOrNull { it.first.contains(e.x, e.y) }?.second; long = false; postDelayed(longPress, 400) }
-      MotionEvent.ACTION_UP -> { removeCallbacks(longPress); removeCallbacks(repeatAgain); if (!long) down?.let(onKey); down = null }
-      MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); removeCallbacks(repeatAgain); down = null }
+      MotionEvent.ACTION_DOWN -> { down = keyAt(e); long = false; preview(down); postDelayed(longPress, 400) }
+      MotionEvent.ACTION_MOVE -> { val k = keyAt(e); if (k != down && !long) { down = k; removeCallbacks(longPress); removeCallbacks(repeatAgain); preview(k); postDelayed(longPress, 400) } }
+      MotionEvent.ACTION_UP -> { removeCallbacks(longPress); removeCallbacks(repeatAgain); if (!long) down?.let(onKey); down = null; postDelayed(hidePv, cfg.previewMs.toLong()) }
+      MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); removeCallbacks(repeatAgain); down = null; pop?.dismiss() }
     }
     return true
   }
+  private fun keyAt(e: MotionEvent) = keys.firstOrNull { it.first.contains(e.x, e.y) }?.second
+  override fun onDetachedFromWindow() { pop?.dismiss(); super.onDetachedFromWindow() }
 }

@@ -4,6 +4,9 @@
 2. Tab Actions → apk → tunggu selesai → unduh artifact `ThaiLatin-apk`, ekstrak, pasang.
 3. Buka app ThaiLatin → Aktifkan → Pilih. Gboard tidak diubah.
 
+## v0.2
+Icon, updater GitHub (butuh izin INTERNET, hanya dipakai updater), emoji (assets/emoji), prediksi SQLite, key preview, resize.
+
 ## Belum ada
 Auto-replace (koreksi hanya berupa saran), koreksi ejaan Latin, diakritik otomatis, tombol emoji, warna/ukuran huruf,
 kelola kata satu per satu, model konteks (hanya bigram dari saran yang dipilih), kamus besar.
