@@ -11,6 +11,11 @@ class PreviewOverlay(c: Context, private val cfg: Settings) : View(c) {
   private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; setShadowLayer(8 * d, 0f, 2 * d, 0x66000000) }
   private val fg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textAlign = Paint.Align.CENTER }
   init { isClickable = false; isFocusable = false }
+  /** Jangan ikut menentukan tinggi window IME: ukuran 0 saat diukur AT_MOST, ukuran penuh saat FrameLayout mengukur ulang (EXACTLY). */
+  override fun onMeasure(w: Int, h: Int) {
+    fun f(s: Int) = if (MeasureSpec.getMode(s) == MeasureSpec.EXACTLY) MeasureSpec.getSize(s) else 0
+    setMeasuredDimension(f(w), f(h))
+  }
   fun show(key: RectF?, t: String) {
     val was = r != null; r = key; txt = t; invalidate()
     if (key != null && !was && cfg.on("pvanim")) { alpha = 0f; animate().alpha(1f).setDuration(60).start() } else alpha = 1f
