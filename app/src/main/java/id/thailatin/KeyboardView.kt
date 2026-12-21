@@ -12,8 +12,9 @@ class KeyboardView(c: Context, val cfg: Settings, val onKey: (String) -> Unit, v
   private val keys = mutableListOf<Pair<RectF, String>>()
   private var down: String? = null
   private var long = false
-  private val fn = setOf("⇧", "⌫", "?123", "⏎", "␣", "🌐", "😊")
+  private val fn = setOf("⇧", "⌫", "?123", "⏎", "␣", "🌐", "😊", "📋")
   var overlay: PreviewOverlay? = null
+  var spaceLabel = "ไทย"
   private fun label(k: String) = if (k.length == 1 && (k[0] == 'ั' || k[0] in 'ิ'..'ฺ' || k[0] in '็'..'๎')) "◌$k" else k
   private fun preview(k: String?) {
     removeCallbacks(hidePv)
@@ -24,7 +25,7 @@ class KeyboardView(c: Context, val cfg: Settings, val onKey: (String) -> Unit, v
   private val hidePv = Runnable { overlay?.show(null, "") }
   private val longPress = Runnable {
     val k = down ?: return@Runnable
-    if (k == "⌫") { repeat.run() } else if (k == "😊") { long = true; onLong(k) } else if (Layout.latin[k] != null) { long = true; overlay?.show(null, ""); onLong(k) }
+    if (k == "⌫") { repeat.run() } else if (k == "😊" || k == "🌐") { long = true; onLong(k) } else if (Layout.latin[k] != null || (k.length == 1 && Diacritics.variants(k.lowercase()).isNotEmpty())) { long = true; overlay?.show(null, ""); onLong(k) }
   }
   private val repeat: Runnable = Runnable { long = true; onKey("⌫"); postDelayed(repeatAgain, 60) }
   private val repeatAgain = Runnable { if (down == "⌫") repeat.run() }
@@ -42,7 +43,7 @@ class KeyboardView(c: Context, val cfg: Settings, val onKey: (String) -> Unit, v
         g.drawRoundRect(r, 7 * d, 7 * d, paint)
         val mark = k.length == 1 && (k[0] == 'ั' || k[0] in 'ิ'..'ฺ' || k[0] in '็'..'๎')
         paint.color = Color.BLACK; paint.textSize = 22 * d
-        g.drawText(if (k == "␣") "ไทย" else if (mark) "◌$k" else k, r.centerX(), r.centerY() + 4 * d, paint)
+        g.drawText(if (k == "␣") spaceLabel else if (mark) "◌$k" else k, r.centerX(), r.centerY() + 4 * d, paint)
         if (cfg.on("latin")) Layout.latin[k]?.let {
           paint.color = Color.GRAY; paint.textSize = 11 * d; g.drawText(it, r.centerX(), r.bottom - 4 * d, paint)
         }
