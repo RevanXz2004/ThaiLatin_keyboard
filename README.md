@@ -4,10 +4,6 @@
 
 ThaiLatin Keyboard adalah Input Method Editor (IME) Android untuk mengetik bahasa Thailand dengan pendekatan Latin-to-Thai. Proyek ini didesain untuk mendukung pembelajaran bahasa Thailand dan kemampuan mengetik yang lebih baik.
 
-**Target Perangkat:** Poco X3 Pro (vayu), MIUI 14, Android 13 (SDK 33), KernelSU Next  
-**Berdampingan:** Dengan Gboard; tanpa root  
-**Updater:** Memeriksa releases/latest di GitHub; membutuhkan izin INTERNET
-
 ### Stack & Struktur
 
 - **Bahasa:** Kotlin (Android murni, tanpa library eksternal selain junit & org.json untuk test)
@@ -73,11 +69,3 @@ ThaiLatin Keyboard adalah Input Method Editor (IME) Android untuk mengetik bahas
 - Posisi vertikal keyboard didukung
 - Tes baru terbatas (tidak ada tes DB, resize, rotasi)
 - "Beberapa fitur tidak berfungsi" — perlu gejala spesifik per fitur
-
-### Langkah Selanjutnya yang Disarankan
-
-1. Build v0.3.0 di GitHub Actions; kirim log bila gagal
-2. Uji di HP: key preview, posisi keyboard, QWERTY, papan klip, emoji, resize, updater
-3. Laporkan fitur yang masih bermasalah + gejala spesifik
-4. Perluas kamus Thai & jumlah tes
-5. Tambahkan tes DB, rotate, dan konfigurasi vertical posisi
