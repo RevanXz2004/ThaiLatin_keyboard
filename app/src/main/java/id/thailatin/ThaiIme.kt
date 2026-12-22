@@ -2,6 +2,9 @@ package id.thailatin
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.text.InputType
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.view.*
 import android.view.inputmethod.*
 import android.widget.*
@@ -10,6 +13,10 @@ class ThaiIme : InputMethodService() {
   private lateinit var cfg: Settings; private lateinit var db: PredictionDb; private lateinit var engine: Predictor
   private lateinit var root: LinearLayout; private lateinit var bar: LinearLayout; private lateinit var keys: KeyboardView
   private var qwerty = false
+  private var toolbarOpen = false
+  private val ui = Handler(Looper.getMainLooper())
+  private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+  private val doRefresh = Runnable { refreshNow() }
   private var shifted = false; private var prev: String? = null; private var secret = false
   private val dp get() = resources.displayMetrics.density
   private val sw get() = resources.displayMetrics.widthPixels
@@ -34,7 +41,7 @@ class ThaiIme : InputMethodService() {
       if (k == "😊") startResize()
       else if (k == "🌐") getSystemService(InputMethodManager::class.java).showInputMethodPicker()
       else { val base = Layout.latin[k] ?: k.lowercase()
-        showChips(Diacritics.variants(base).map { v -> val o = if (k[0].isUpperCase()) v.uppercase() else v; o to { type(o) } }) } }
+        showChips(Diacritics.variants(base).map { v -> val o = if (k[0].isUpperCase()) v.uppercase() else v; o to { type(o) } }, true) } }
     root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     val ov = PreviewOverlay(this, cfg); keys.overlay = ov
     showMain(); return FrameLayout(this).apply { addView(root); addView(ov, FrameLayout.LayoutParams(-1, -1)) }
@@ -53,11 +60,18 @@ class ThaiIme : InputMethodService() {
     engine.load(db); prev = null; showMain()
     if (cfg.on("resize_req", false)) { cfg.p.edit().putBoolean("resize_req", false).apply(); startResize() }
   }
-  private fun showChips(items: List<Pair<String, () -> Unit>>) {
+  private fun showChips(items: List<Pair<String, () -> Unit>>, force: Boolean = false) {
     bar.removeAllViews()
-    items.forEach { (text, act) -> bar.addView(Button(this).apply { this.text = text; isAllCaps = false; textSize = 13f; setOnClickListener { act() } }, LinearLayout.LayoutParams(0, -2, 1f)) }
+    fun add(t: String, w: Float, f: () -> Unit) = bar.addView(Button(this).apply { text = t; isAllCaps = false; textSize = 13f; setOnClickListener { f() } }, LinearLayout.LayoutParams(0, -2, w))
+    add(if (toolbarOpen && !force) "◂" else "▸", .6f) { toolbarOpen = !toolbarOpen; refreshNow() }
+    if (toolbarOpen && !force) {
+      add("⚙", 1f) { startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+      add("📋", 1f) { showClip() }
+      add("⇔", 1f) { startResize() }
+    } else items.forEach { (t, f) -> add(t, 1f, f) }
   }
-  private fun refresh() {
+  private fun refresh() { ui.removeCallbacks(doRefresh); ui.postDelayed(doRefresh, 30) }
+  private fun refreshNow() {
     if (secret || !cfg.on("suggest")) return showChips(emptyList())
     val before = currentInputConnection?.getTextBeforeCursor(30, 0)?.toString() ?: ""
     val o = Opts(cfg.on("nextword"), cfg.on("phrase"), cfg.on("autocorrect"))
@@ -65,9 +79,9 @@ class ThaiIme : InputMethodService() {
       val latin = if (cfg.on("casual", false) && w.casual.isNotEmpty()) w.casual else w.rtgs
       "${w.thai}\n$latin" to { pick(n, w) } })
   }
-  private fun learn(table: String, key: String, into: MutableMap<String, Int>) { into[key] = (into[key] ?: 0) + 1; db.bump(table, key) }
+  private fun learn(table: String, key: String, into: MutableMap<String, Int>) { into[key] = (into[key] ?: 0) + 1; engine.invalidate(); io.execute { try { db.bump(table, key) } catch (e: Exception) {} } }
   private fun pick(n: Int, w: Word) {
-    currentInputConnection.deleteSurroundingText(n, 0); currentInputConnection.commitText(w.thai, 1)
+    currentInputConnection?.deleteSurroundingText(n, 0); currentInputConnection?.commitText(w.thai, 1)
     if (cfg.on("learn") && !secret) {
       if (w.thai !in engine.known) learn("user_words", w.thai, engine.user)
       prev?.let { learn("word_sequences", "$it\t${w.thai}", engine.seq); if (cfg.on("phrase") && w.thai[0].code in 0x0E00..0x0E7F) learn("learned_phrases", it + w.thai, engine.phr) }
@@ -76,25 +90,26 @@ class ThaiIme : InputMethodService() {
   }
   private fun learnTyped() { // kata baru yang diketik sendiri, disimpan saat spasi
     if (secret || !cfg.on("learn")) return
-    val b = currentInputConnection.getTextBeforeCursor(24, 0)?.toString() ?: return
+    val b = currentInputConnection?.getTextBeforeCursor(24, 0)?.toString() ?: return
     val t = b.takeLastWhile { it in '\u0E01'..'\u0E5B' }.ifEmpty { b.takeLastWhile { it.isLetter() && it.code < 128 } }
     if (t.length in 2..20 && t !in engine.known) learn("user_words", t, engine.user)
     if (t.isNotEmpty()) prev = t
   }
-  private fun type(s: String) { currentInputConnection.commitText(s, 1); refresh() }
+  private fun type(s: String) { currentInputConnection?.commitText(s, 1); refresh() }
   private fun layer() {
     keys.spaceLabel = if (qwerty) "English" else "ไทย"
     keys.rows = (if (qwerty) (if (shifted) Layout.qShift else Layout.qNormal) else if (shifted) Layout.shift else Layout.normal) + listOf(Layout.bottom)
   }
   private fun showEmoji() {
-    val p = EmojiPanel(this, (5 * cfg.height * dp).toInt(), { currentInputConnection.commitText(it, 1) }, ::showMain)
+    val p = EmojiPanel(this, (5 * cfg.height * dp).toInt(), { currentInputConnection?.commitText(it, 1) }, ::showMain)
     root.removeAllViews(); fit(p); root.addView(p)
   }
   private fun showClip() {
-    val p = ClipboardPanel(this, (5 * cfg.height * dp).toInt(), cfg, store, { currentInputConnection.commitText(it, 1) }, ::showMain)
+    val p = ClipboardPanel(this, (5 * cfg.height * dp).toInt(), cfg, store, { currentInputConnection?.commitText(it, 1) }, ::showMain)
     root.removeAllViews(); fit(p); root.addView(p)
   }
   private fun startResize() {
+    ui.removeCallbacks(doRefresh)
     var move = false; var x0 = 0f; var y0 = 0f; var h0 = 0; var w0 = 0
     val drag = TextView(this).apply { text = "⇕ ⇔  seret"; gravity = Gravity.CENTER; setBackgroundColor(0x22000000) }
     val mv = Button(this).apply { text = "Move"; setOnClickListener { move = !move; text = if (move) "Move ✓" else "Move" } }
@@ -121,7 +136,6 @@ class ThaiIme : InputMethodService() {
       "?123" -> if (keys.rows[0] == Layout.symbols[0]) layer() else keys.rows = Layout.symbols + listOf(Layout.bottom)
       "🌐" -> { qwerty = !qwerty; shifted = false; cfg.p.edit().putBoolean("qwerty", qwerty).apply(); layer() }
       "😊" -> showEmoji()
-      "📋" -> showClip()
       "␣" -> { learnTyped(); type(" ") }
       "⏎" -> if (!sendDefaultEditorAction(true)) type("\n")
       else -> { type(k); if (shifted) { shifted = false; layer() } }

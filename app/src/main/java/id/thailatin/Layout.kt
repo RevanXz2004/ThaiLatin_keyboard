@@ -9,7 +9,7 @@ object Layout {
   private val nums = r("1 2 3 4 5 6 7 8 9 0")
   val qNormal = listOf(nums, r("q w e r t y u i o p"), r("a s d f g h j k l"), r("⇧ z x c v b n m ⌫"))
   val qShift = listOf(nums, r("Q W E R T Y U I O P"), r("A S D F G H J K L"), r("⇧ Z X C V B N M ⌫"))
-  val bottom = r("?123 😊 📋 , 🌐 ␣ . ⏎")
+  val bottom = r("?123 😊 , 🌐 ␣ . ⏎")
   private val labels = "กk ขkh ฃkh คkh ฅkh ฆkh งng จch ฉch ชch ซs ฌch ญy ฎd ฏt ฐth ฑth ฒth ณn ดd ตt ถth ทth ธth นn บb ปp ผph ฝf พph ฟf ภph มm ยy รr ลl วw ศs ษs สs หh ฬl อo ฮh ะa ัa าa ำam ิi ีi ึue ืue ุu ูu เe แae โo ใai ไai"
   val latin = labels.split(" ").associate { it.take(1) to it.drop(1) }
 }

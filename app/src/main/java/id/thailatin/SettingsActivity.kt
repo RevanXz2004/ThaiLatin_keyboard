@@ -17,7 +17,7 @@ class SettingsActivity : Activity() {
     val test = EditText(this).apply { hint = "Coba ketik di sini" }
     button("Keyboard Resize") { cfg.p.edit().putBoolean("resize_req", true).apply(); test.requestFocus(); getSystemService(InputMethodManager::class.java).showSoftInput(test, 0) }
     listOf("latin" to "Label Latin", "suggest" to "Saran teks", "nextword" to "Prediksi kata berikutnya", "learn" to "Personalized learning",
-      "phrase" to "Saran frasa", "clip" to "Riwayat papan klip", "autocorrect" to "Saran koreksi", "pv" to "Key preview", "pvanim" to "Animasi key preview").forEach { (k, t) ->
+      "phrase" to "Saran frasa", "clip" to "Riwayat papan klip", "autocorrect" to "Saran koreksi", "pv" to "Key preview").forEach { (k, t) ->
       box.addView(Switch(this).apply { text = t; isChecked = cfg.on(k); setOnCheckedChangeListener { _, v -> cfg.p.edit().putBoolean(k, v).apply() } })
     }
     box.addView(Switch(this).apply { text = "Romanisasi santai (sawasdee)"; isChecked = cfg.on("casual", false); setOnCheckedChangeListener { _, v -> cfg.p.edit().putBoolean("casual", v).apply() } })

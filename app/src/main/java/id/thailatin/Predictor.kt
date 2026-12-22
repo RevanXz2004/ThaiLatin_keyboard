@@ -5,7 +5,9 @@ class Predictor(val words: List<Word>) {
   val user = HashMap<String, Int>(); val seq = HashMap<String, Int>(); val phr = HashMap<String, Int>()
   val known = words.map { it.thai }.toSet()
   private val byThai = words.associateBy { it.thai }
-  fun load(db: PredictionDb) { db.load("user_words", user); db.load("word_sequences", seq); db.load("learned_phrases", phr) }
+  private var cache: List<String>? = null
+  fun invalidate() { cache = null }
+  fun load(db: PredictionDb) { cache = null; db.load("user_words", user); db.load("word_sequences", seq); db.load("learned_phrases", phr) }
   private fun w(t: String) = byThai[t] ?: Word(t, if (t[0].code in 0x0E00..0x0E7F) Romanizer.romanize(t) else "", "")
   private fun isTh(c: Char) = c in '\u0E01'..'\u0E5B'
   fun suggest(before: String, prev: String?, o: Opts = Opts()): List<Pair<Int, Word>> {
@@ -13,12 +15,13 @@ class Predictor(val words: List<Word>) {
     val la = before.takeLastWhile { it in 'a'..'z' || it in 'A'..'Z' }.lowercase()
     fun sc(t: String) = (user[t] ?: 0) * 10 + (if (prev != null) (seq["$prev\t$t"] ?: 0) * 100 else 0) + (phr[t] ?: 0) * 5
     if (la.isNotEmpty()) {
-      val own = user.keys.filter { it[0].code < 128 && it.lowercase().startsWith(la) && it.length > la.length }.sortedByDescending(::sc).map { la.length to w(it) }
+      val own = user.keys.filter { it.isNotEmpty() && it[0].code < 128 && it.lowercase().startsWith(la) && it.length > la.length }.sortedByDescending(::sc).map { la.length to w(it) }
       val rom = words.filter { (it.casual.ifEmpty { it.rtgs }.ifEmpty { Romanizer.romanize(it.thai) }).startsWith(la) }.map { la.length to it }
       return (own + rom).take(3)
     }
     if (th.isNotEmpty()) {
-      val pool = (words.map { it.thai } + user.keys.filter { isTh(it[0]) } + (if (o.phrase) phr.keys else emptyList())).distinct()
+      val all = cache ?: (words.map { it.thai } + user.keys.filter { it.isNotEmpty() && isTh(it[0]) } + phr.keys.filter { it.isNotEmpty() }).distinct().also { cache = it }
+      val pool = if (o.phrase) all else all.filter { it !in phr }
       for (i in th.indices) {
         val tail = th.substring(i)
         val hits = pool.filter { it.startsWith(tail) && it != tail }

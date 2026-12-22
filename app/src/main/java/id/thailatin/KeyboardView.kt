@@ -2,33 +2,41 @@ package id.thailatin
 import android.content.Context
 import android.graphics.*
 import android.view.*
-import android.widget.*
 
+/** Tombol digambar di kanvas; sentuhan dilacak per jari (multi-touch) agar mengetik dua jari tidak kehilangan/merusak input. */
 class KeyboardView(c: Context, val cfg: Settings, val onKey: (String) -> Unit, val onLong: (String) -> Unit) : View(c) {
   var rows = Layout.normal + listOf(Layout.bottom)
     set(v) { field = v; requestLayout(); invalidate() }
-  private val d = resources.displayMetrics.density
-  private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-  private val keys = mutableListOf<Pair<RectF, String>>()
-  private var down: String? = null
-  private var long = false
-  private val fn = setOf("⇧", "⌫", "?123", "⏎", "␣", "🌐", "😊", "📋")
   var overlay: PreviewOverlay? = null
   var spaceLabel = "ไทย"
-  private fun label(k: String) = if (k.length == 1 && (k[0] == 'ั' || k[0] in 'ิ'..'ฺ' || k[0] in '็'..'๎')) "◌$k" else k
-  private fun preview(k: String?) {
+  private class Ptr(var key: String?, var long: Boolean = false)
+  private val d = resources.displayMetrics.density
+  private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+  private val keys = ArrayList<Pair<RectF, String>>()
+  private val ptrs = HashMap<Int, Ptr>()
+  private var lpId = -1
+  private val fn = setOf("⇧", "⌫", "?123", "⏎", "␣", "🌐", "😊")
+  private fun isMark(k: String) = k.length == 1 && (k[0] == 'ั' || k[0] in 'ิ'..'ฺ' || k[0] in '็'..'๎')
+  private fun label(k: String) = if (isMark(k)) "◌$k" else k
+
+  private val longPress = Runnable {
+    val p = ptrs[lpId] ?: return@Runnable; val k = p.key ?: return@Runnable
+    when {
+      k == "⌫" -> repeat.run()
+      k == "😊" || k == "🌐" -> { p.long = true; onLong(k) }
+      Layout.latin[k] != null || (k.length == 1 && Diacritics.variants(k.lowercase()).isNotEmpty()) -> { p.long = true; overlay?.clear(); onLong(k) }
+    }
+  }
+  private val repeat: Runnable = Runnable { ptrs[lpId]?.long = true; onKey("⌫"); postDelayed(repeatAgain, 60) }
+  private val repeatAgain = Runnable { if (ptrs[lpId]?.key == "⌫") repeat.run() }
+  private val hidePv = Runnable { overlay?.clear() }
+
+  private fun preview(id: Int, k: String?) {
     removeCallbacks(hidePv)
     val r = keys.firstOrNull { it.second == k }?.first
-    if (!cfg.on("pv") || k == null || r == null || k in fn) { overlay?.show(null, ""); return }
-    overlay?.show(RectF(r.left + left, r.top + top, r.right + left, r.bottom + top), label(k))
+    if (!cfg.on("pv") || k == null || r == null || k in fn) overlay?.show(id, null, "")
+    else overlay?.show(id, RectF(r.left + left, r.top + top, r.right + left, r.bottom + top), label(k))
   }
-  private val hidePv = Runnable { overlay?.show(null, "") }
-  private val longPress = Runnable {
-    val k = down ?: return@Runnable
-    if (k == "⌫") { repeat.run() } else if (k == "😊" || k == "🌐") { long = true; onLong(k) } else if (Layout.latin[k] != null || (k.length == 1 && Diacritics.variants(k.lowercase()).isNotEmpty())) { long = true; overlay?.show(null, ""); onLong(k) }
-  }
-  private val repeat: Runnable = Runnable { long = true; onKey("⌫"); postDelayed(repeatAgain, 60) }
-  private val repeatAgain = Runnable { if (down == "⌫") repeat.run() }
   override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (rows.size * cfg.height * d).toInt())
   override fun onDraw(g: Canvas) {
     g.drawColor(0xFFEEF0FC.toInt()); keys.clear()
@@ -41,24 +49,36 @@ class KeyboardView(c: Context, val cfg: Settings, val onKey: (String) -> Unit, v
         x += unit * weights[i]; keys.add(r to k)
         paint.color = if (k in listOf("⇧", "⌫", "?123", "⏎", ",", ".")) 0xFFD6E0FD.toInt() else Color.WHITE
         g.drawRoundRect(r, 7 * d, 7 * d, paint)
-        val mark = k.length == 1 && (k[0] == 'ั' || k[0] in 'ิ'..'ฺ' || k[0] in '็'..'๎')
         paint.color = Color.BLACK; paint.textSize = 22 * d
-        g.drawText(if (k == "␣") spaceLabel else if (mark) "◌$k" else k, r.centerX(), r.centerY() + 4 * d, paint)
-        if (cfg.on("latin")) Layout.latin[k]?.let {
-          paint.color = Color.GRAY; paint.textSize = 11 * d; g.drawText(it, r.centerX(), r.bottom - 4 * d, paint)
-        }
+        g.drawText(if (k == "␣") spaceLabel else label(k), r.centerX(), r.centerY() + 4 * d, paint)
+        if (cfg.on("latin")) Layout.latin[k]?.let { paint.color = Color.GRAY; paint.textSize = 11 * d; g.drawText(it, r.centerX(), r.bottom - 4 * d, paint) }
       }
     }
   }
+  private fun keyAt(x: Float, y: Float) = keys.firstOrNull { it.first.contains(x, y) }?.second
+  private fun cancelTimers() { removeCallbacks(longPress); removeCallbacks(repeatAgain); removeCallbacks(repeat) }
+
   override fun onTouchEvent(e: MotionEvent): Boolean {
+    val idx = e.actionIndex; val id = e.getPointerId(idx)
     when (e.actionMasked) {
-      MotionEvent.ACTION_DOWN -> { down = keyAt(e); long = false; preview(down); postDelayed(longPress, 400) }
-      MotionEvent.ACTION_MOVE -> { val k = keyAt(e); if (k != down && !long) { down = k; removeCallbacks(longPress); removeCallbacks(repeatAgain); preview(k); postDelayed(longPress, 400) } }
-      MotionEvent.ACTION_UP -> { removeCallbacks(longPress); removeCallbacks(repeatAgain); if (!long) down?.let(onKey); down = null; postDelayed(hidePv, cfg.previewMs.toLong()) }
-      MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); removeCallbacks(repeatAgain); down = null; overlay?.show(null, "") }
+      MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+        val k = keyAt(e.getX(idx), e.getY(idx)); ptrs[id] = Ptr(k); preview(id, k)
+        cancelTimers(); lpId = id; postDelayed(longPress, 400)
+      }
+      MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) {
+        val pid = e.getPointerId(i); val p = ptrs[pid] ?: continue
+        val k = keyAt(e.getX(i), e.getY(i))
+        if (k != p.key && !p.long) { p.key = k; preview(pid, k); if (pid == lpId) { cancelTimers(); postDelayed(longPress, 400) } }
+      }
+      MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+        val p = ptrs.remove(id); overlay?.show(id, null, "")
+        if (id == lpId) cancelTimers()
+        if (p != null && !p.long) p.key?.let(onKey)
+        if (ptrs.isEmpty()) postDelayed(hidePv, cfg.previewMs.toLong())
+      }
+      MotionEvent.ACTION_CANCEL -> { cancelTimers(); ptrs.clear(); overlay?.clear() }
     }
     return true
   }
-  private fun keyAt(e: MotionEvent) = keys.firstOrNull { it.first.contains(e.x, e.y) }?.second
-  override fun onDetachedFromWindow() { overlay?.show(null, ""); super.onDetachedFromWindow() }
+  override fun onDetachedFromWindow() { cancelTimers(); ptrs.clear(); overlay?.clear(); super.onDetachedFromWindow() }
 }
